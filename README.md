@@ -121,6 +121,49 @@ pnpm dev
 
 `pnpm dev` runs a doctor preflight, starts or reuses Mailpit, applies local D1 migrations (skip with `SCALIUS_SKIP_DEV_MIGRATIONS=1`), points the local Platform settings at the local ports, then starts the API, the dashboard and the storefront, and reports the stack ready only when all three answer. It refuses to start when a port is in use, and stops the whole stack with an error when any service exits. Without `.dev.vars` files, export `SCALIUS_SECRET` and `CREDENTIAL_ENCRYPTION_KEY` instead (agent and CI stacks): Wrangler binds only those two names from the environment. The key is base64 of 32 bytes (`openssl rand -base64 32`, not `-hex`); reuse the same values on every restart, or the saved admin password and stored credentials stop working.
 
+### Windows (PowerShell)
+
+The `pnpm dev` wrapper uses Bash and `lsof`, so it is not directly runnable from PowerShell. Run the services in separate PowerShell terminals instead:
+
+1. Install Mailpit with `winget install --id axllent.mailpit --exact`, then open a new terminal.
+2. From the repository root, install dependencies and generate local secrets:
+
+   ```powershell
+   pnpm install
+   pnpm dev:setup --env-only
+   $env:CI = "true"
+   pnpm --dir apps/api exec wrangler d1 migrations apply DB --local --persist-to ../../.wrangler/state --config wrangler.local.jsonc
+   Remove-Item Env:CI
+   ```
+
+3. Start Mailpit in one terminal:
+
+   ```powershell
+   mailpit --listen 127.0.0.1:8025 --smtp 127.0.0.1:1025 --max 100 --max-age 24h --quiet
+   ```
+
+4. Start the API first, then start the admin and storefront in their own terminals:
+
+   ```powershell
+   pnpm --dir apps/api exec wrangler dev --config wrangler.local.jsonc --local --port 8787 --persist-to ../../.wrangler/state --show-interactive-dev-session=false
+   ```
+
+   ```powershell
+   pnpm --dir apps/admin-v2 dev
+   ```
+
+   ```powershell
+   pnpm --dir apps/storefront dev
+   ```
+
+5. Once the API is ready, create the local admin once:
+
+   ```powershell
+   node scripts/dev-admin.mjs create --no-start --skip-migrations
+   ```
+
+The dashboard, storefront, API, and Mailpit are available at the URLs in the table below. In dashboard Settings > Store details > Web addresses, use `http://localhost:4322` for storefront, `http://localhost:8787` for API, `http://localhost:4323` for dashboard, and `http://localhost:8787/api/v1/media` for media.
+
 | URL | Service |
 |-----|---------|
 | `http://localhost:4323/admin` | Dashboard |

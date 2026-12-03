@@ -8,7 +8,8 @@ import deferredPartytown from "./integrations/deferred-partytown.mjs";
 import buildEnvIsolation from "./integrations/build-env-isolation.mjs";
 import { partytownConfig } from "./src/lib/partytown-config.ts";
 import { pathDecodes } from "./src/lib/canonical-redirect.ts";
-import { isAbsolute } from "node:path";
+import { dirname, isAbsolute, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import cloudflare from "@astrojs/cloudflare";
 import { readBuildAssetsDirectory } from "./scripts/build-assets-directory.mjs";
 import { devApiWorkerName, devOrigins, readDevPorts } from "../../scripts/dev-ports.mjs";
@@ -28,6 +29,9 @@ const devWranglerConfig = process.argv.includes("dev")
       services: { BACKEND_API: devApiWorkerName() },
       workerLoader: pluginSandboxEnabled(readLockfile()),
     })
+  : undefined;
+const devWranglerConfigPath = devWranglerConfig
+  ? relative(dirname(fileURLToPath(import.meta.url)), devWranglerConfig)
   : undefined;
 
 /** The shared Wrangler state; scripts/dev.sh exports it absolute. */
@@ -172,7 +176,7 @@ export default defineConfig({
   adapter: cloudflare({
     imageService: "passthrough",
     persistState: { path: persistStatePath },
-    ...(devWranglerConfig ? { configPath: devWranglerConfig } : {}),
+    ...(devWranglerConfigPath ? { configPath: devWranglerConfigPath } : {}),
     // No fixed inspector port: parallel local stacks (API, worktrees) would
     // otherwise collide on it and the dev server exits before it is ready.
     inspectorPort: false,
