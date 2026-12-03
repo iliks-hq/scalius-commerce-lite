@@ -38,6 +38,7 @@
     "dev:post-sale:otp": "node scripts/dev-postsale.mjs otp-smoke",
     "dev:post-sale:payment-readiness": "node scripts/dev-postsale.mjs payment-readiness",
     "places:import": "pnpm --dir apps/api exec tsx scripts/places-import.ts",
+    "seed:anjum-emart": "pnpm --dir apps/api exec tsx scripts/seed-anjum-emart.ts",
     "places:pathao-dataset": "pnpm --dir apps/api exec tsx scripts/places-pathao-dataset.ts",
     "dev:doctor": "node scripts/dev-doctor.mjs",
     "dev:doctor:api": "node scripts/dev-doctor.mjs --profile api --require-running",

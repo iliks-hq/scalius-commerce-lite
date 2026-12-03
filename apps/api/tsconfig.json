@@ -22,7 +22,8 @@
   },
   "include": [
     "src/**/*",
-    "src/**/*.d.ts"
+    "src/**/*.d.ts",
+    "scripts/seed-anjum-emart.ts"
   ],
   "references": [
     {
