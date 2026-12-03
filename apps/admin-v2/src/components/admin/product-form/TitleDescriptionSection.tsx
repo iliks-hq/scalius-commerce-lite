@@ -4,9 +4,7 @@ import { useWatch, type UseFormReturn } from "react-hook-form";
 import { FormField } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { RichContent } from "@/components/ui/rich-content";
 import { LoadingFallback } from "@/components/admin/shared/LoadingFallback";
-import { DeferredTiptapEditor } from "@/components/ui/tiptap/DeferredTiptapEditor";
 import { useMessages } from "~/i18n";
 import { productMessages } from "~/i18n/products";
 import { productContentSummaryMessages } from "~/i18n/product-content-summary";
@@ -19,6 +17,12 @@ const AdditionalInfoManager = lazy(() =>
   import("./AdditionalInfoManager").then((module) => ({
     default: module.AdditionalInfoManager,
   })),
+);
+const RichContent = lazy(() =>
+  import("@/components/ui/rich-content").then((module) => ({ default: module.RichContent })),
+);
+const DeferredTiptapEditor = lazy(() =>
+  import("@/components/ui/tiptap/DeferredTiptapEditor").then((module) => ({ default: module.DeferredTiptapEditor })),
 );
 
 interface SectionProps {
@@ -49,14 +53,18 @@ export function TitleDescriptionSection({ form, readOnly }: SectionProps) {
           render={({ field, fieldState }) => (
             <SearchTextField html={readOnly ? null : field.value} label={t("description")} error={fieldState.error?.message}>
               {readOnly ? (
-                <RichContent content={field.value ?? ""} variant="compact" />
+                <Suspense fallback={<LoadingFallback height="h-48" />}>
+                  <RichContent content={field.value ?? ""} variant="compact" />
+                </Suspense>
               ) : (
-                <DeferredTiptapEditor
-                  content={field.value || ""}
-                  onChange={(html) => field.onChange(richTextOrNull(html))}
-                  ariaLabel={t("description")}
-                  compact
-                />
+                <Suspense fallback={<LoadingFallback height="h-48" />}>
+                  <DeferredTiptapEditor
+                    content={field.value || ""}
+                    onChange={(html) => field.onChange(richTextOrNull(html))}
+                    ariaLabel={t("description")}
+                    compact
+                  />
+                </Suspense>
               )}
             </SearchTextField>
           )}
@@ -91,7 +99,9 @@ export function AdditionalSectionsCard({ form, readOnly }: SectionProps) {
         sections.map((section) => (
           <div key={section.id} className="space-y-1">
             <h4 className="text-body font-medium">{section.title}</h4>
-            <RichContent content={section.content} variant="compact" />
+            <Suspense fallback={<LoadingFallback height="h-48" />}>
+              <RichContent content={section.content} variant="compact" />
+            </Suspense>
           </div>
         ))
       ) : (

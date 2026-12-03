@@ -262,17 +262,37 @@ function readWranglerConfig(path = resolve(apiDir, "wrangler.jsonc")) {
 }
 
 // ── Run a shell command, streaming output, throwing on failure
+function prepareCommand(cmd, cwd = root) {
+  const commandCwd = resolve(cwd);
+  if (process.platform !== "win32" || commandCwd === root || !cmd.includes(pnpm)) {
+    return { cmd, cwd: commandCwd };
+  }
+
+  // The Windows pnpm shim is only usable from the workspace root; --dir preserves the package cwd.
+  return {
+    cmd: cmd.replace(pnpm, `${pnpm} --dir ${shellQuote(commandCwd)}`),
+    cwd: root,
+  };
+}
+
+function executeCommand(cmd, options = {}) {
+  const prepared = prepareCommand(cmd, options.cwd);
+  return execSync(prepared.cmd, { ...options, cwd: prepared.cwd });
+}
+
 function run(cmd, label, cwd = root) {
+  const prepared = prepareCommand(cmd, cwd);
   console.log(`\n▶ ${label}`);
-  console.log(`  $ ${cmd}\n`);
-  execSync(cmd, { cwd, stdio: "inherit" });
+  console.log(`  $ ${prepared.cmd}\n`);
+  execSync(prepared.cmd, { cwd: prepared.cwd, stdio: "inherit" });
 }
 
 function runJson(cmd, label, cwd = root) {
+  const prepared = prepareCommand(cmd, cwd);
   console.log(`\n▶ ${label}`);
-  console.log(`  $ ${cmd}\n`);
-  const output = execSync(cmd, {
-    cwd,
+  console.log(`  $ ${prepared.cmd}\n`);
+  const output = execSync(prepared.cmd, {
+    cwd: prepared.cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
   });
@@ -281,9 +301,10 @@ function runJson(cmd, label, cwd = root) {
 
 // ── Run a read-only shell command and return its stdout (still echoed)
 function runCapture(cmd, label, cwd = root) {
+  const prepared = prepareCommand(cmd, cwd);
   console.log(`\n▶ ${label}`);
-  console.log(`  $ ${cmd}\n`);
-  const output = execSync(cmd, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+  console.log(`  $ ${prepared.cmd}\n`);
+  const output = execSync(prepared.cmd, { cwd: prepared.cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
   process.stdout.write(output);
   return output;
 }
@@ -1587,7 +1608,7 @@ export async function main() {
     d1?.migrations_dir ?? "migrations",
   );
   const apiUrl = deploymentUrls.apiUrl;
-  const queryRemoteD1 = (sql) => parseD1ExecuteRows(execSync(
+  const queryRemoteD1 = (sql) => parseD1ExecuteRows(executeCommand(
     `${pnpm} exec wrangler d1 execute ${d1Target} --remote --json --command ${shellQuote(sql)}${d1ConfigFlag}`,
     { cwd: apiDir, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
   ));
@@ -1661,7 +1682,7 @@ export async function main() {
     const serving = readApiVersion();
     let latest = null;
     try {
-      const list = JSON.parse(execSync(`${pnpm} exec wrangler versions list --json${apiConfigFlag}`, {
+      const list = JSON.parse(executeCommand(`${pnpm} exec wrangler versions list --json${apiConfigFlag}`, {
         cwd: apiDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
       }));
       latest = [...list].sort((left, right) => String(left?.metadata?.created_on).localeCompare(String(right?.metadata?.created_on))).at(-1)?.id ?? null;
@@ -1671,7 +1692,7 @@ export async function main() {
     let latestHoldsFreeze = false;
     if (latest && latest !== serving) {
       try {
-        const version = JSON.parse(execSync(`${pnpm} exec wrangler versions view ${latest} --json${apiConfigFlag}`, {
+        const version = JSON.parse(executeCommand(`${pnpm} exec wrangler versions view ${latest} --json${apiConfigFlag}`, {
           cwd: apiDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
         }));
         latestHoldsFreeze = (version?.resources?.bindings ?? []).some((binding) => binding?.type === "secret_text" && binding?.name === FREEZE_SECRET);
@@ -1686,7 +1707,7 @@ export async function main() {
   /** The version serving 100% of the API Worker's traffic, or null when Wrangler cannot say (one is never guessed). */
   const readApiVersion = () => {
     try {
-      const list = JSON.parse(execSync(`${pnpm} exec wrangler deployments list --json${apiConfigFlag}`, {
+      const list = JSON.parse(executeCommand(`${pnpm} exec wrangler deployments list --json${apiConfigFlag}`, {
         cwd: apiDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
       }));
       return getFullyServedVersion(getLatestDeployment(list))?.version_id ?? null;
@@ -1728,14 +1749,14 @@ export async function main() {
           saveReceipt: (next) => writeReceipt(receipts, next),
           setFreeze: () => {
             console.log(`\n▶ Freeze writes: ${FREEZE_SECRET} on the API Worker`);
-            execSync(`${pnpm} exec wrangler secret put ${FREEZE_SECRET}${apiConfigFlag}`, {
+            executeCommand(`${pnpm} exec wrangler secret put ${FREEZE_SECRET}${apiConfigFlag}`, {
               cwd: apiDir, input: "1\n", stdio: ["pipe", "inherit", "inherit"],
             });
           },
           awaitFreeze: () => awaitObservedFreeze({ probe: probeFreeze, ...clock, log: console.log }),
           freezeState: probeFreeze,
           bookmark: async () => {
-            const output = execSync(`${pnpm} exec wrangler d1 time-travel info ${d1Target} --json${d1ConfigFlag}`, {
+            const output = executeCommand(`${pnpm} exec wrangler d1 time-travel info ${d1Target} --json${d1ConfigFlag}`, {
               cwd: apiDir, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"],
             });
             const parsed = JSON.parse(output);
@@ -1760,7 +1781,7 @@ export async function main() {
           }),
           releaseFreeze: async () => {
             console.log(`\n▶ Release the freeze: delete ${FREEZE_SECRET} on the API Worker`);
-            execSync(`${pnpm} exec wrangler secret delete ${FREEZE_SECRET}${apiConfigFlag}`, {
+            executeCommand(`${pnpm} exec wrangler secret delete ${FREEZE_SECRET}${apiConfigFlag}`, {
               cwd: apiDir, stdio: ["ignore", "inherit", "inherit"],
             });
             await awaitObservedRelease({ probe: probeFreeze, ...clock });

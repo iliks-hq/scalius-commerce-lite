@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { collectCommittedPlanViolations } from "./plan.mjs";
 
 const root = resolve(import.meta.dirname, "..");
+const relativePosix = (base, path) => relative(base, path).replaceAll("\\", "/");
 
 // The only Wrangler `vars` entry any config may declare: the dev-only mailbox
 // sink in apps/api/wrangler.local.jsonc. Every other runtime value is either an
@@ -170,7 +171,7 @@ function listDeclarationFiles(dir) {
   });
   return entries
     .filter((entry) => entry.isFile() && entry.name.endsWith(".d.ts"))
-    .map((entry) => `${relative(root, resolve(entry.parentPath ?? entry.path, entry.name))}`);
+    .map((entry) => relativePosix(root, resolve(entry.parentPath ?? entry.path, entry.name)));
 }
 
 function stripJsonc(input) {
@@ -450,7 +451,7 @@ export function runWorkerEnvCheck({ readTextImpl = readText } = {}) {
       const actual = extractEnvNames(readTextImpl(envPath));
       const missing = sorted([...expected].filter((name) => !actual.has(name)));
       const extra = sorted([...actual].filter((name) => !allowed.has(name)));
-      const label = `${app.name}:${relative(root, resolve(root, envPath))}`;
+      const label = `${app.name}:${relativePosix(root, resolve(root, envPath))}`;
 
       if (missing.length > 0) {
         errors.push(`${label} is missing Wrangler names: ${missing.join(", ")}`);

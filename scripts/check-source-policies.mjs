@@ -13,6 +13,7 @@ import { collectCoreBoundaryViolations } from "./core-boundaries.mjs";
 const root = resolve(import.meta.dirname, "..");
 const ts = createRequire(import.meta.url)("typescript");
 const codeExtensions = new Set([".ts", ".tsx", ".astro", ".mjs", ".js"]);
+const relativePosix = (base, path) => relative(base, path).replaceAll("\\", "/");
 
 /** Files under `path` (a file or directory), skipping tests, declarations, build output and generated code. */
 export function codeFiles(path, extensions = codeExtensions) {
@@ -943,7 +944,7 @@ function mutableModuleVariables() {
     for (const statement of source.statements) {
       if (ts.isVariableStatement(statement) && !(statement.declarationList.flags & ts.NodeFlags.Const)) {
         const names = statement.declarationList.declarations.map((d) => d.name.getText(source)).join(", ");
-        violations.push(`${relative(root, file)}: mutable module variable ${JSON.stringify(names)}`);
+        violations.push(`${relativePosix(root, file)}: mutable module variable ${JSON.stringify(names)}`);
       }
     }
   }
@@ -1020,7 +1021,7 @@ function testSourceFiles(path) {
 
 function collectWholeModuleMockViolations() {
   return wholeModuleMockViolations(MOCK_TEST_ROOTS.flatMap(testSourceFiles)
-    .map((file) => ({ name: relative(root, file), text: readFileSync(file, "utf8") })));
+    .map((file) => ({ name: relativePosix(root, file), text: readFileSync(file, "utf8") })));
 }
 
 // ---------------------------------------------------------------------------
@@ -1142,7 +1143,7 @@ export function signInWriteViolations(files, allow = CUSTOMER_UPDATE_ALLOW) {
 
 function collectSignInWriteViolations() {
   const files = SIGN_IN_WRITE_ROOTS.flatMap((path) => codeFiles(path))
-    .map((file) => ({ name: relative(root, file), text: readFileSync(file, "utf8") }));
+    .map((file) => ({ name: relativePosix(root, file), text: readFileSync(file, "utf8") }));
   // The public repository carries no tests: a listed seeder under a stripped folder is absent there, not stale.
   const strippedFromPublic = (name) => /(^|\/)__tests__\//.test(name) && !existsSync(resolve(root, dirname(name)));
   const stale = [...Object.keys(CUSTOMER_UPDATE_ALLOW), ...Object.keys(SIGN_IN_TEST_SEEDERS)]
@@ -1226,7 +1227,7 @@ export function physicalUtilityViolations(files, allow = PHYSICAL_UTILITY_ALLOW)
 function collectPhysicalUtilityViolations() {
   return [storefront, "apps/admin-v2/src"]
     .flatMap((path) => codeFiles(path, new Set([".ts", ".tsx", ".astro"])))
-    .flatMap((file) => physicalUtilityViolations([{ name: relative(root, file), text: readFileSync(file, "utf8") }]));
+    .flatMap((file) => physicalUtilityViolations([{ name: relativePosix(root, file), text: readFileSync(file, "utf8") }]));
 }
 
 // ---------------------------------------------------------------------------
@@ -1263,6 +1264,7 @@ function isBuyerEnglish(raw) {
  */
 function jsxBuyerEnglish(source, node, report) {
   const branches = (expression) => {
+    if (!expression) return;
     if (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression)) return branches(expression.expression);
     if (ts.isConditionalExpression(expression)) return [expression.whenTrue, expression.whenFalse].forEach(branches);
     if (ts.isBinaryExpression(expression)) {
@@ -1292,6 +1294,7 @@ function jsxBuyerEnglish(source, node, report) {
     }
     ts.forEachChild(child, visit);
   };
+  if (!node) return;
   if (node.kind !== ts.SyntaxKind.SourceFile) branches(node);
   visit(node);
 }
@@ -1351,7 +1354,7 @@ export function buyerEnglishViolations(files, allow = BUYER_ENGLISH_ALLOW) {
     if (name.endsWith(".tsx")) {
       scan(text, 0);
     } else {
-      const frontmatter = /^---\n[\s\S]*?\n---\n/.exec(text);
+      const frontmatter = /^---\r?\n[\s\S]*?\r?\n---\r?\n/.exec(text);
       let markup = text.slice(0, frontmatter?.[0].length ?? 0).replace(/[^\n]/g, " ") + text.slice(frontmatter?.[0].length ?? 0);
       // A script or style (self-closing too: `<script set:html={json} />`) and a comment carry no buyer words.
       markup = markup.replace(/<(script|style)\b(?:[^<>]*?\/>|[^<>]*?>[\s\S]*?<\/\1>)|<!--[\s\S]*?-->/g, (block) => block.replace(/[^\n]/g, " "));
@@ -1384,7 +1387,7 @@ function collectBuyerEnglishViolations() {
   const plugins = readdirSync(resolve(root, "plugins")).map((plugin) => `plugins/${plugin}/src`).filter((path) => existsSync(resolve(root, path)));
   return [`${storefront}/components`, `${storefront}/pages`, `${storefront}/layouts`, ...plugins]
     .flatMap((path) => codeFiles(path, new Set([".tsx", ".astro"])))
-    .flatMap((file) => buyerEnglishViolations([{ name: relative(root, file), text: readFileSync(file, "utf8") }]));
+    .flatMap((file) => buyerEnglishViolations([{ name: relativePosix(root, file), text: readFileSync(file, "utf8") }]));
 }
 
 export function collectSourcePolicyViolations() {
@@ -1393,7 +1396,7 @@ export function collectSourcePolicyViolations() {
     policy.paths
       .filter((path) => !policy.optionalPaths || existsSync(resolve(root, path)))
       .flatMap((path) => codeFiles(path, policy.extensions ? new Set(policy.extensions) : undefined)).map((file) => ({
-      name: relative(root, file),
+      name: relativePosix(root, file),
       text: readFileSync(file, "utf8"),
     }))
       .filter((file) => !Object.hasOwn(policy.allow ?? {}, file.name)),

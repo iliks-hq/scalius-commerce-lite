@@ -3,7 +3,7 @@
 // exports in the workspace; pnpm pack replaces them with publishConfig.exports.
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 import { CHECKOUT as root, loadEsbuild, sdkSourceDigest } from "./plugin-host.mjs";
@@ -11,6 +11,10 @@ import { sdkBundleOptions } from "./plugin-sdk-size.mjs";
 
 const directory = join(root, "packages/plugin-sdk");
 const packages = join(root, "packages");
+const isPackageSource = (path) => {
+  const relativePath = relative(packages, path);
+  return relativePath !== ".." && !relativePath.startsWith(`..${sep}`) && !isAbsolute(relativePath);
+};
 const finalDist = join(directory, "dist");
 // Built beside dist/ and swapped in whole: two packs at once (two apps
 // scaffolded in parallel) never see a dist/ the other one is deleting.
@@ -35,7 +39,7 @@ const host = ts.createCompilerHost(options);
 const graph = ts.createProgram(entries, options, host);
 // TypeScript does not emit workspace packages reached through node_modules
 // unless their source files are roots, even though their declarations are public.
-const sources = graph.getSourceFiles().filter((file) => !file.isDeclarationFile && file.fileName.startsWith(`${packages}/`)).map((file) => file.fileName);
+const sources = graph.getSourceFiles().filter((file) => !file.isDeclarationFile && isPackageSource(file.fileName)).map((file) => file.fileName);
 const program = ts.createProgram(sources, options, host);
 const diagnostics = ts.getPreEmitDiagnostics(program);
 if (diagnostics.length) {
@@ -62,7 +66,7 @@ const emitted = program.emit(undefined, (file, text, _bom, _onError, sources) =>
   // specifiers, never words in a comment or a string that only look like one.
   const rewrite = (specifier) => {
     const resolved = ts.resolveModuleName(specifier, source, options, host).resolvedModule?.resolvedFileName;
-    if (!resolved || !resolved.startsWith(`${packages}/`)) {
+    if (!resolved || !isPackageSource(resolved)) {
       const name = specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0];
       if (!specifier.startsWith(".") && !metadata.dependencies?.[name]) throw new Error(`Undeclared SDK type dependency: ${specifier}`);
       return specifier;

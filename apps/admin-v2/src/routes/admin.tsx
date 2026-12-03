@@ -1,10 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute, Outlet, redirect, useMatchRoute, useRouter } from "@tanstack/react-router";
-import { AppSidebar } from "@/components/admin/layout/AppSidebar";
-import { AdminHeader } from "@/components/admin/layout/AdminHeader";
 import { AdminNavigationProgress } from "@/components/admin/layout/AdminNavigationProgress";
-import { GlobalSearch } from "@/components/admin/layout/GlobalSearch";
-import { ShellProvider } from "@/components/admin/layout/shell";
+import { ShellProvider, useShell } from "@/components/admin/layout/shell";
 import { SETTINGS_ITEM, visibleNav } from "@/components/admin/layout/AdminNav";
 import { useAppNavPages } from "@/components/admin/apps/ui/surfaces";
 import { PermissionProvider } from "@/contexts/PermissionContext";
@@ -31,14 +28,51 @@ import { useStoreReach, withoutUnusedPages } from "~/lib/store-reach";
 // Asks the API what the store uses once the first page is up.
 const StoreReachProbe = lazy(() => import("~/lib/store-reach-probe"));
 const OfflineShell = lazy(() => import("@/components/admin/states/OfflineShell"));
-// The live connection to the store's realtime hub (orders, inbox, presence),
-// loaded when the browser is idle after the first page.
-import { RealtimeLoader } from "@/components/admin/realtime/RealtimeLoader";
-// Renders the WebP renditions of images uploaded without them (agent and
-// URL-import uploads) in idle time while the dashboard is open.
-import { PendingRenditionsLoader } from "@/components/admin/media-manager/PendingRenditionsLoader";
+const GlobalSearch = lazy(() =>
+  import("@/components/admin/layout/GlobalSearch").then((module) => ({ default: module.GlobalSearch })),
+);
+const AppSidebar = lazy(() =>
+  import("@/components/admin/layout/AppSidebar").then((module) => ({ default: module.AppSidebar })),
+);
+const AdminHeader = lazy(() =>
+  import("@/components/admin/layout/AdminHeader").then((module) => ({ default: module.AdminHeader })),
+);
+const RealtimeLoader = lazy(() =>
+  import("@/components/admin/realtime/RealtimeLoader").then((module) => ({ default: module.RealtimeLoader })),
+);
+const PendingRenditionsLoader = lazy(() =>
+  import("@/components/admin/media-manager/PendingRenditionsLoader").then((module) => ({ default: module.PendingRenditionsLoader })),
+);
+
+function useShellIdleReady() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (typeof window.requestIdleCallback === "function") {
+      const idle = window.requestIdleCallback(() => setReady(true), { timeout: 1_500 });
+      return () => window.cancelIdleCallback(idle);
+    }
+    const timer = window.setTimeout(() => setReady(true), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return ready;
+}
+
 import { useMessages } from "~/i18n";
 import { shellMessages } from "~/i18n/shell";
+
+function AdminSidebarFallback({ settings }: { settings: boolean }) {
+  const { collapsed } = useShell();
+  return (
+    <div
+      aria-hidden="true"
+      className={`hidden h-full shrink-0 bg-sidebar nav:block ${settings ? "w-74" : collapsed ? "w-14" : "w-60"}`}
+    />
+  );
+}
+
+function AdminHeaderFallback() {
+  return <div aria-hidden="true" data-slot="topbar" className="h-14 shrink-0 bg-sidebar print:hidden" />;
+}
 
 export const Route = createFileRoute("/admin")({
   beforeLoad: async ({ location }) => {
@@ -73,6 +107,7 @@ function AdminLayout() {
   const router = useRouter();
   const authContext = Route.useRouteContext();
   const { user, permissions, isSuperAdmin } = authContext;
+  const shellIdleReady = useShellIdleReady();
   // Create forms keep drafts per staff member: set before any page under the shell mounts.
   setCreateDraftAccount(user.id);
   const t = useMessages(shellMessages);
@@ -100,6 +135,7 @@ function AdminLayout() {
   const matchRoute = useMatchRoute();
   const fullWindow = Boolean(matchRoute({ to: "/admin/online-store/theme/editor" }) || matchRoute({ to: "/admin/welcome" }));
   const paneWorkspace = Boolean(matchRoute({ to: "/admin/inbox", fuzzy: true }));
+  const inSettings = Boolean(matchRoute({ to: SETTINGS_ITEM.to, fuzzy: true }));
   // Offline: the guard and banner load just after the first paint (states/OfflineShell).
   const offlineBanner = <Suspense fallback={null}><OfflineShell /></Suspense>;
 
@@ -107,7 +143,9 @@ function AdminLayout() {
     return (
       <PermissionProvider permissions={permissions} isSuperAdmin={isSuperAdmin}>
         <AdminSessionSync />
-        <RealtimeLoader userId={user.id} permissions={permissions} />
+        {shellIdleReady ? (
+          <Suspense fallback={null}><RealtimeLoader userId={user.id} permissions={permissions} /></Suspense>
+        ) : null}
         <ShellProvider>
           <div className="flex h-svh flex-col">
             {offlineBanner}
@@ -124,8 +162,12 @@ function AdminLayout() {
   return (
     <PermissionProvider permissions={permissions} isSuperAdmin={isSuperAdmin}>
       <AdminSessionSync />
-      <RealtimeLoader userId={user.id} permissions={permissions} />
-      <PendingRenditionsLoader />
+      {shellIdleReady ? (
+        <Suspense fallback={null}>
+          <RealtimeLoader userId={user.id} permissions={permissions} />
+          <PendingRenditionsLoader />
+        </Suspense>
+      ) : null}
       <ShellProvider>
         <a
           href="#admin-main-scroll"
@@ -137,7 +179,11 @@ function AdminLayout() {
         >
           {t("skipToContent")}
         </a>
-        <GlobalSearch nav={nav} canOpen={canOpen} />
+        {shellIdleReady ? (
+          <Suspense fallback={null}>
+            <GlobalSearch nav={nav} canOpen={canOpen} />
+          </Suspense>
+        ) : null}
         <Suspense fallback={null}>
           <StoreReachProbe languages={canOpen("/admin/settings/languages")} priceLists={canOpen("/admin/price-lists")} />
         </Suspense>
@@ -149,9 +195,17 @@ function AdminLayout() {
             can't grow the document (clip, unlike hidden, can't be scrolled by
             focus either). */}
         <div className="flex h-svh overflow-clip bg-sidebar text-sidebar-foreground print:h-auto print:overflow-visible print:bg-transparent">
-          <AppSidebar nav={sidebarNav} user={user} showSettings={canOpen(SETTINGS_ITEM.to)} />
+          {shellIdleReady ? (
+            <Suspense fallback={<AdminSidebarFallback settings={inSettings} />}>
+              <AppSidebar nav={sidebarNav} user={user} showSettings={canOpen(SETTINGS_ITEM.to)} />
+            </Suspense>
+          ) : <AdminSidebarFallback settings={inSettings} />}
           <div data-shell-column="" className="flex min-w-0 flex-1 flex-col">
-            <AdminHeader user={user} inbox={sidebarNav.some((item) => item.badge === "inbox")} />
+            {shellIdleReady ? (
+              <Suspense fallback={<AdminHeaderFallback />}>
+                <AdminHeader user={user} inbox={sidebarNav.some((item) => item.badge === "inbox")} />
+              </Suspense>
+            ) : <AdminHeaderFallback />}
             <div data-shell-canvas="" className="relative flex min-h-0 flex-1 flex-col overflow-clip rounded-t-xl bg-background text-foreground md:mb-2 md:ms-2 md:me-2 md:rounded-xl nav:ms-0 print:m-0 print:overflow-visible">
               <AdminNavigationProgress />
               {offlineBanner}

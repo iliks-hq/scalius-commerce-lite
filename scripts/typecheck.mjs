@@ -30,7 +30,11 @@ const projects = ["apps", "packages", "plugins"]
 
 function run(command, commandArgs, cwd = root) {
   const started = Date.now();
-  const result = spawnSync(command, commandArgs, { cwd, stdio: "inherit" });
+  const result = spawnSync(command, commandArgs, {
+    cwd,
+    stdio: "inherit",
+    ...(process.platform === "win32" && /\.(?:cmd|bat)$/i.test(command) ? { shell: true } : {}),
+  });
   if (result.error) throw result.error;
   console.log(`[typecheck] ${[command, ...commandArgs].join(" ").replace(root + "/", "")}: ${((Date.now() - started) / 1000).toFixed(1)}s`);
   return result.status ?? 1;

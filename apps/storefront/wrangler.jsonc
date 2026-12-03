@@ -14,8 +14,8 @@
 	"preview_urls": false,
 	"routes": [
 		{
-			"pattern": "storefront.scalius.com",
-			"custom_domain": true
+			"pattern": "anjum-emart.iliks.org/*",
+			"zone_name": "iliks.org"
 		}
 	],
 	// Public pages are cached with the Cache API (caches.default) under keys

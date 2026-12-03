@@ -42,11 +42,11 @@
     "access": "public"
   },
   "scripts": {
-    "build": "../../node_modules/typescript7/bin/tsc -p tsconfig.build.json && node scripts/set-bin-mode.mjs",
+    "build": "node ../../node_modules/typescript7/bin/tsc -p tsconfig.build.json && node scripts/set-bin-mode.mjs",
     "lint": "oxlint -c ../../.oxlintrc.json src/ test/",
     "prepublishOnly": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "test": "vitest run --passWithNoTests",
-    "typecheck": "../../node_modules/typescript7/bin/tsc --build",
+    "typecheck": "node ../../node_modules/typescript7/bin/tsc --build",
     "generate:recipes": "node scripts/generate-recipes.mjs"
   },
   "dependencies": {

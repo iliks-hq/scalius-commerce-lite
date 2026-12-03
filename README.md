@@ -279,7 +279,7 @@ The committed `apps/api/wrangler.jsonc` and `apps/storefront/wrangler.jsonc` hol
 | Static assets (`apps/admin-v2/dist`) | API | `ASSETS` |
 
 - The API config sets `placement.region` beside the D1 primary. Change it when your database lives elsewhere.
-- Both Workers set `workers_dev: false`, so each needs a custom domain. The storefront declares its domain in `routes`. Point the API host and the dashboard host at `scalius-api` in the Cloudflare dashboard.
+- Both Workers set `workers_dev: false`, so each needs a proxied DNS record and a Worker route. The storefront route is declared in `apps/storefront/wrangler.jsonc`; the API and dashboard host routes are declared in `apps/api/wrangler.jsonc` and both target `scalius-api`.
 - Attach a public custom domain to the media bucket. On that hostname, add a WAF rule that blocks paths starting with `/private/`. Add an R2 lifecycle rule that deletes `private/agent-artifacts/` objects after one day, as a backstop for the cron cleanup.
 - Keep the Wrangler configs to bindings only.
 

@@ -62,6 +62,16 @@
   },
   // workers_dev: false — Workers only accessible via custom domains, not *.workers.dev
   "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "anjum-emart-api.iliks.org/*",
+      "zone_name": "iliks.org"
+    },
+    {
+      "pattern": "anjum-emart-admin.iliks.org/*",
+      "zone_name": "iliks.org"
+    }
+  ],
   // The dashboard SPA (built by apps/admin-v2 before this Worker; turbo.json).
   // Hashed bundles under /assets/* are served free by the asset layer; every
   // other path runs this Worker first, which routes the dashboard host
@@ -121,7 +131,7 @@
     {
       "binding": "DB",
       "database_name": "scalius-commerce-v2",
-      "database_id": "83f64596-fee8-4627-9d99-69b099add10c",
+      "database_id": "cfb0aad5-f965-4eb9-aa17-43105f9acfc9",
       "migrations_dir": "../../packages/database/migrations"
     }
   ],
@@ -130,7 +140,7 @@
   "ratelimits": [
     {
       "name": "RL_STRICT",
-      "namespace_id": "95462028",
+      "namespace_id": "1860266266",
       "simple": {
         "limit": 5,
         "period": 60
@@ -138,7 +148,7 @@
     },
     {
       "name": "RL_STANDARD",
-      "namespace_id": "95462026",
+      "namespace_id": "1663747532",
       "simple": {
         "limit": 60,
         "period": 60

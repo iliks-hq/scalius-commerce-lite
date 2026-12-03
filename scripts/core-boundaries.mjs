@@ -26,6 +26,7 @@ import { stronglyConnectedComponents } from "./admin-client-import-graph.mjs";
 
 const repoRoot = resolve(import.meta.dirname, "..");
 const ts = createRequire(import.meta.url)("typescript");
+const relativePosix = (from, to) => relative(from, to).replaceAll("\\", "/");
 
 export const CORE_SRC = "packages/core/src";
 export const MODULES_DIR = `${CORE_SRC}/modules`;
@@ -117,7 +118,7 @@ export function resolveCoreImport(spec, from, sources) {
     base = coreSubpathImport(spec)?.replace(/\.ts$/, "");
     if (!base) return null;
   } else if (spec.startsWith(".")) {
-    base = relative(repoRoot, resolve(repoRoot, dirname(from), spec));
+    base = relativePosix(repoRoot, resolve(repoRoot, dirname(from), spec));
   } else if (spec.startsWith("@scalius/core/")) {
     const entry = spec.match(/^@scalius\/core\/modules\/([^/]+)(\/browser)?$/);
     base = entry ? entryPath(entry[1], entry[2] ? "browser" : "index").replace(/\.ts$/, "") : `${CORE_SRC}/${spec.slice("@scalius/core/".length)}`;

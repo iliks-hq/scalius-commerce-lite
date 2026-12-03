@@ -17,7 +17,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
 import {
-  cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync,
+  copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -79,8 +79,17 @@ function stepScript(appSource, [first, ...rest]) {
 function linkEntries(fromDir, toDir, skip) {
   for (const entry of readdirSync(fromDir)) {
     if (skip.has(entry)) continue;
-    symlinkSync(join(fromDir, entry), join(toDir, entry));
+    linkPath(join(fromDir, entry), join(toDir, entry));
   }
+}
+
+function linkPath(from, to) {
+  if (!lstatSync(from).isDirectory()) {
+    if (process.platform === "win32") copyFileSync(from, to);
+    else symlinkSync(from, to);
+    return;
+  }
+  symlinkSync(from, to, process.platform === "win32" ? "junction" : "dir");
 }
 
 /** Removes the overlay without following any symlink into the real repository. */
@@ -89,7 +98,10 @@ export function removeOverlay(dir) {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
     const stat = lstatSync(path);
-    if (stat.isSymbolicLink()) unlinkSync(path);
+    if (stat.isSymbolicLink()) {
+      if (process.platform === "win32") rmdirSync(path);
+      else unlinkSync(path);
+    }
     else if (stat.isDirectory()) removeOverlay(path);
     else unlinkSync(path);
   }
@@ -114,7 +126,7 @@ export function runCanaryBuild(app, { log = console.log } = {}) {
       if (sibling === app) continue;
       const placeholder = spec.siblingPlaceholders?.[sibling];
       if (!placeholder) {
-        symlinkSync(join(root, "apps", sibling), join(overlay, "apps", sibling));
+        linkPath(join(root, "apps", sibling), join(overlay, "apps", sibling));
         continue;
       }
       for (const [file, text] of Object.entries(placeholder)) {
@@ -132,7 +144,7 @@ export function runCanaryBuild(app, { log = console.log } = {}) {
         filter: (path) => !isLocalEnvFileName(basename(path)),
       });
     }
-    symlinkSync(join(source, "node_modules"), join(appDir, "node_modules"));
+    linkPath(join(source, "node_modules"), join(appDir, "node_modules"));
 
     const fileNames = [...new Set([...KNOWN_SECRET_NAMES, "SCALIUS_CANARY_PLAIN", "PUBLIC_SCALIUS_CANARY", "VITE_SCALIUS_CANARY"])];
     const canaries = [];

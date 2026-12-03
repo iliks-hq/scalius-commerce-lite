@@ -50,6 +50,9 @@ export function getArgValue(args, name) {
 }
 
 export function shellQuote(value) {
+  if (process.platform === "win32") {
+    return `"${String(value).replace(/"/g, '\\"')}"`;
+  }
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
 }
 
@@ -65,7 +68,11 @@ export function resolvePnpmExecutable({
   }
   if (explicit && !isUsableFile(explicit)) return explicit;
 
-  const pathMatch = findCommandOnPath("pnpm", env.PATH);
+  const pathMatch = process.platform === "win32"
+    ? findCommandOnPath("pnpm.exe", env.PATH)
+      || findCommandOnPath("pnpm.cmd", env.PATH)
+      || findCommandOnPath("pnpm", env.PATH)
+    : findCommandOnPath("pnpm", env.PATH);
   if (pathMatch) return pathMatch;
 
   if (isUsableFile(env.npm_execpath) && /pnpm|corepack/.test(env.npm_execpath)) {
@@ -398,8 +405,13 @@ function isUsableFile(path) {
 }
 
 function getSiblingPnpmExecutable(candidate) {
-  const siblingPnpm = join(dirname(candidate), "pnpm");
-  return isUsableFile(siblingPnpm) ? siblingPnpm : null;
+  const directory = dirname(candidate);
+  const names = process.platform === "win32" ? ["pnpm.exe", "pnpm.cmd", "pnpm"] : ["pnpm"];
+  for (const name of names) {
+    const siblingPnpm = join(directory, name);
+    if (isUsableFile(siblingPnpm)) return siblingPnpm;
+  }
+  return null;
 }
 
 function isNamedPnpmExecutable(candidate) {
