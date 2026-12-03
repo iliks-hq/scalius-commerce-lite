@@ -77,6 +77,7 @@ import { getClientNetworkForLog, getTrustedClientIp } from "../../utils/client-i
 import { staffProofs } from "../../utils/staff-proofs";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { AppError, RateLimitError, UnauthorizedError, ForbiddenError, NotFoundError, ValidationError, ConflictError, ServiceUnavailableError } from "../../utils/api-error";
+import { logOpsEvent } from "../../utils/ops-log";
 import {
     conflictResponse,
     errorResponses,
@@ -2504,6 +2505,28 @@ async function enforceSetupToken(c: Context<{ Bindings: Env }>): Promise<void> {
     }
 }
 
+type AdminSetupStage = "admin_check" | "database_rate_limit" | "setup_token" | "auth_initialization" | "setup_claim";
+
+async function runAdminSetupStage<T>(
+    c: Context<{ Bindings: Env }>,
+    stage: AdminSetupStage,
+    operation: () => T | Promise<T>,
+): Promise<T> {
+    try {
+        return await operation();
+    } catch (error) {
+        const status = error instanceof AppError ? error.status : 500;
+        if (status >= 500) {
+            logOpsEvent("error", "api.admin_setup.stage_failed", {
+                stage,
+                errorName: error instanceof Error ? error.name : typeof error,
+                cfRay: c.req.header("cf-ray"),
+            });
+        }
+        throw error;
+    }
+}
+
 const adminExistsRoute = createRoute({
     method: "get",
     path: "/",
@@ -2617,7 +2640,7 @@ setupApp.openapi(setupRoute, async (c) => {
     const env = c.env as Env;
 
     // Check admin exists FIRST (before rate limiting) — this is the primary guard
-    const adminExists = await firstAdminExists(db);
+    const adminExists = await runAdminSetupStage(c, "admin_check", () => firstAdminExists(db));
 
     if (adminExists) {
         console.warn(`[SECURITY] Setup endpoint accessed after admin exists. Network: ${getClientNetworkForLog(c)}`);
@@ -2625,10 +2648,10 @@ setupApp.openapi(setupRoute, async (c) => {
     }
 
     // The database is the setup authority and the first-admin bootstrap lock.
-    await enforceAdminSetupRateLimit(db, getTrustedClientIp(c));
-    await enforceSetupToken(c);
+    await runAdminSetupStage(c, "database_rate_limit", () => enforceAdminSetupRateLimit(db, getTrustedClientIp(c)));
+    await runAdminSetupStage(c, "setup_token", () => enforceSetupToken(c));
 
-    const auth = createAuth(env, { appProviders: requestAppProviders(c) });
+    const auth = await runAdminSetupStage(c, "auth_initialization", () => createAuth(env, { appProviders: requestAppProviders(c) }));
 
     const { name, email, password, store } = c.req.valid("json");
     const normalizedEmail = email.trim().toLowerCase();
@@ -2636,7 +2659,7 @@ setupApp.openapi(setupRoute, async (c) => {
     let promotedUserId: string | null = null;
 
     try {
-        setupClaim = await claimAdminSetup(db);
+        setupClaim = await runAdminSetupStage(c, "setup_claim", () => claimAdminSetup(db));
 
         const currentAdminExists = await firstAdminExists(db);
         if (currentAdminExists) {

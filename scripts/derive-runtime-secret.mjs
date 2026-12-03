@@ -28,6 +28,7 @@
  *     --purpose front-proxy --stdin
  */
 import { readHiddenLine } from "./demo-store/credentials.mjs";
+import { pathToFileURL } from "node:url";
 
 const sharedRuntimeSecrets = new URL(
   "../packages/shared/src/runtime-secrets.ts",
@@ -150,7 +151,7 @@ export async function main(argv = process.argv.slice(2), {
   return 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
